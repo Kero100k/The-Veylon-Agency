@@ -1,0 +1,1 @@
+torch   # install with the CUDA command from the README, not plain pip
