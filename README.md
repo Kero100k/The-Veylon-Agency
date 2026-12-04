@@ -28,3 +28,5 @@ Your future transformer will be trained to produce exactly this format.
 - [ ] Phase 2: fine-tune it on chats and tool-call examples (`data/chats.jsonl`)
 - [ ] Phase 3: better retrieval (embeddings)
 - [ ] Phase 4: weekly retrain from your /fix corrections + an eval set
+
+scraped idea saved for later use 
