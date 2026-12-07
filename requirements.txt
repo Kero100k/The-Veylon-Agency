@@ -1,0 +1,2 @@
+# Optional: web search for the researcher (without it, Wikipedia search is used)
+ddgs

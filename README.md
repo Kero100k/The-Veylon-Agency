@@ -1,11 +1,11 @@
-# The Veylon Agency
+# Kero Agents
 
 Small, single-purpose AI agents that run on your own PC with local models from [Ollama](https://ollama.com). Each agent does one job well, shares one core, and can be built and tested on its own. A manager agent will later hand tasks to the right one.
 
 | Agent | Job | Status |
 |---|---|---|
 | `manager` | Central coordinator and the only agent that talks to you | Planned |
-| `coder` | Coding, debugging, testing and technical execution | Planned |
+| `coder` | Coding, debugging, testing and technical execution | Ready (v1) |
 | `planner` | Strategy, task breakdowns, milestones, priorities | Planned |
 | `researcher` | Searches the web, reads pages, answers with sources | Ready |
 | `critic` | Challenges assumptions and reviews other agents' work | Planned |
@@ -21,6 +21,7 @@ All requests to specialists go through the manager. See [docs/ARCHITECTURE.md](d
 - Each agent only gets the tools it needs, and keeps its own memory and logs
 - Learns from your corrections: `/fix <better answer>` is used the next time you ask the same thing
 - Every conversation, including tool calls and results, is saved so it can become training data later
+- The researcher searches and reads the best-matching result in code before the model answers, removes any link the model made up, and rebuilds its `Sources:` line from pages it really read
 - The researcher is read-only and cannot reach addresses on your own network
 - Runs fully offline except for web search, and needs no API keys
 
@@ -69,15 +70,43 @@ python -m agents.researcher --model llama3.2:3b
 python -m agents.researcher.evaluate --model llama3.2:3b
 ```
 
-This asks 10 factual questions and reports how many answers were correct, cited a URL and used the tools. Run it again after changing the model, prompt or tools to see whether things improved.
+This asks 14 factual questions (three of them have a similar-named trap, such as a parody novel with the same title) and reports how many answers were correct, how many were supported by text the agent actually retrieved, how often it read a page, and how many links the model invented (the guard removes them from the final answer). Easy questions are answered correctly from memory, so "correct" alone says little: "supported" and "read a page" show whether it really researched.
+
+### Check that it uses what it finds
+
+```powershell
+python -m agents.researcher.groundtest --model llama3.2:3b
+```
+
+Every question is about something invented (a made-up country, institute or mountain), so the answer can't come from the model's memory. It must come from the search result or from the page. In three cases the search result contains the answer, and in three the answer is only on the page the agent read, so the model has to use that page text. The web is simulated, so this needs no internet and runs the same way each time. Use it to compare models.
+
+The evaluation and the ground test log to `data/researcher-eval` and `data/researcher-test`, so your real `data/researcher` logs stay clean.
+
+### Use the coder
+
+```powershell
+python -m agents.coder --model llama3.2:3b "Write a script that prints the sum of the numbers from 1 to 100"
+```
+
+The coder writes files in `workspace/coder/`. Before it runs anything, it shows you the exact code and asks `Run it? [y/N]`. Anything other than `y` means no, and nothing runs. Scripts run with a 10-second limit, no keyboard input, a stripped-down environment and capped output, and the final answer always says whether the code was actually run.
+
+This protects against accidents, not against a malicious script: a script you approve can still do anything your user account can do. Read the code before you say yes.
+
+To score a model as a coder, run the evaluation. It runs the model's code **without asking you**, so read its warning first (`--help`):
+
+```powershell
+python -m agents.coder.evaluate --model llama3.2:3b --auto-approve
+```
 
 ## How it works
 
 ```
-question -> brain (Ollama model) -> <tool>search(...)</tool> -> result -> <tool>fetch(url)</tool> -> result -> answer with sources
+question -> search (code) -> read the best-matching result (code) -> brain (Ollama model) -> answer -> source check (code) -> final answer
 ```
 
-The brain writes tool calls as `<tool>name(argument)</tool>`. The loop runs the tool, gives the result back, and repeats until the model answers or the step limit is reached.
+The brain writes tool calls as `<tool>name(argument)</tool>`. The loop runs the tool, gives the result back, and repeats until the model answers or the step limit is reached. Small models often get the format slightly wrong (for example `<tool>run_python sum.py</tool>`, without brackets). Those near-misses are accepted for tools that exist, and a call that still can't be read gets up to two private reminders that are not saved in the conversation.
+
+Small models often skip their tools, answer from memory with made-up sources, or say "I'll fetch that page" and never do it. So the steps that matter run in code: the search and reading a result happen before the model answers (the result whose title best matches the question, because the top hit is sometimes a similar-named page such as Cairo, Illinois), and afterwards every link in the answer is checked against what the agent really saw. Unverified links are removed, and the `Sources:` line says whether pages were read or only search results. If a page can't be read, the next best result is tried (up to three pages). The model can still search again or fetch other pages itself.
 
 The researcher has three read-only tools: `search`, `fetch` and `wiki`. Web pages are untrusted, so it has no tool that writes files or runs code. Every URL, including redirects, must resolve to a public address, which blocks attempts to reach your router or other local services.
 
@@ -101,10 +130,11 @@ core/
   format.py         conversations as training text
   cli.py            command-line wrapper shared by all agents
 agents/
-  researcher/       web search, page reading, Wikipedia, evaluation
+  researcher/       web search, page reading, Wikipedia, source checks, evaluation, ground test
+  coder/            sandbox folder, approved code running, run-status check, evaluation
   _template/        copy this to start a new agent
 docs/               ARCHITECTURE.md: the agent map, rules and build order
-tests/              29 unit tests (no network and no model needed)
+tests/              86 unit tests (no network and no model needed)
 data/<agent>/       each agent's memory and logs (created on first run)
 ```
 
@@ -120,7 +150,7 @@ The tests use a fake Ollama server and a fake web, so they need no model or inte
 
 - [x] Shared core and agent template
 - [x] Researcher agent
-- [ ] Coder agent with a sandboxed code-running tool
+- [x] Coder agent (every run needs your approval)
 - [ ] Manager agent with delegation, a delegation log and a permission table
 - [ ] Observer, security policy checks, planner and teacher
 - [ ] Critic and multi-agent workflows
