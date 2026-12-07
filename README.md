@@ -1,4 +1,4 @@
-# Kero Agents
+# The Veylon Agency
 
 Small, single-purpose AI agents that run on your own PC with local models from [Ollama](https://ollama.com). Each agent does one job well, shares one core, and can be built and tested on its own. A manager agent will later hand tasks to the right one.
 
