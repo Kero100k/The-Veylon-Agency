@@ -1,1 +1,2 @@
-torch   # install with the CUDA command from the README, not plain pip
+# Optional: web search for the researcher (without it, Wikipedia search is used)
+ddgs
