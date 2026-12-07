@@ -1,1 +1,0 @@
-Hello from the workspace folder. The agent can read this file.
